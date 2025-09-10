@@ -433,6 +433,7 @@ resource "kubernetes_cluster_role_binding" "this" {
   }
 }
 
+
 resource "helm_release" "alb_controller" {
 
   name             = "aws-load-balancer-controller"
@@ -446,44 +447,55 @@ resource "helm_release" "alb_controller" {
 
   dynamic "set" {
 
-    for_each = {
-      "clusterName"           = var.k8s_cluster_name
-      "serviceAccount.create" = (var.k8s_cluster_type != "eks")
-      "serviceAccount.name"   = (var.k8s_cluster_type == "eks") ? kubernetes_service_account.this.metadata[0].name : null
-      "region"                = local.aws_region_name
-      "vpcId"                 = local.aws_vpc_id
-      "hostNetwork"           = var.enable_host_networking
-      "replicaCount"          = var.k8s_replicas
-    }
+    for_each = merge(
+      {
+        "clusterName"           = var.k8s_cluster_name
+        "serviceAccount.create" = (var.k8s_cluster_type != "eks")
+        "serviceAccount.name"   = (var.k8s_cluster_type == "eks") ? kubernetes_service_account.this.metadata[0].name : null
+        "region"                = local.aws_region_name
+        "vpcId"                 = local.aws_vpc_id
+        "hostNetwork"           = var.enable_host_networking
+        "replicaCount"          = var.k8s_replicas
+      },
+      var.chart_env_overrides,
+
+      {
+        for k, v in var.k8s_pod_annotations : "podAnnotations.${k}" => v
+      },
+      {
+        for k, v in var.k8s_pod_labels : "podLabels.${k}" => v
+      }
+    )
+
     content {
       name  = set.key
       value = set.value
     }
   }
 
-  dynamic "set" {
-    for_each = var.chart_env_overrides
-    content {
-      name  = set.key
-      value = set.value
-    }
-  }
+  # dynamic "set" {
+  #   for_each = var.chart_env_overrides
+  #   content {
+  #     name  = set.key
+  #     value = set.value
+  #   }
+  # }
 
-  dynamic "set" {
-    for_each = var.k8s_pod_annotations
-    content {
-      name  = "podAnnotations.${set.key}"
-      value = set.value
-    }
-  }
+  # dynamic "set" {
+  #   for_each = var.k8s_pod_annotations
+  #   content {
+  #     name  = "podAnnotations.${set.key}"
+  #     value = set.value
+  #   }
+  # }
 
-  dynamic "set" {
-    for_each = var.k8s_pod_labels
-    content {
-      name  = "podLabels.${set.key}"
-      value = set.value
-    }
-  }
+  # dynamic "set" {
+  #   for_each = var.k8s_pod_labels
+  #   content {
+  #     name  = "podLabels.${set.key}"
+  #     value = set.value
+  #   }
+  # }
 
   depends_on = [var.alb_controller_depends_on]
 }
